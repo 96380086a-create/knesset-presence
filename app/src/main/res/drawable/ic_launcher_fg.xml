@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- white ring: full circle r=22 stroke 10 -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="10" android:fillColor="#00000000"
+        android:pathData="M54,32 A22,22 0 1,1 53.99,32" />
+    <!-- gold slice: from top, clockwise ~120 degrees -->
+    <path android:strokeColor="#FFC8963E" android:strokeWidth="10" android:fillColor="#00000000"
+        android:pathData="M54,32 A22,22 0 0,1 73.05,65" />
+    <!-- small columns in the middle -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M47,49h3v12h-3z M52.5,46h3v15h-3z M58,51h3v10h-3z" />
+</vector>
