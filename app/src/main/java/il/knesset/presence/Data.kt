@@ -13,6 +13,7 @@ data class Mk(
     val factionId: Int,
     val factionName: String,
     val present: Boolean,
+    val imageUrl: String = "",
 ) {
     val fullName get() = "$first $last"
 }
@@ -86,6 +87,7 @@ object KnessetApi {
                 factionId = o.optInt("FactionId"),
                 factionName = o.optString("FactionName").trim().ifEmpty { "ללא סיעה" },
                 present = o.optBoolean("IsPresent"),
+                imageUrl = o.optString("ImagePath").trim(),
             )
         }
         if (mks.isEmpty()) throw Exception("empty list")
