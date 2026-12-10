@@ -3,6 +3,8 @@ package il.knesset.presence
 import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -20,6 +22,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -119,6 +122,7 @@ class MainActivity : Activity() {
                 val snap = KnessetApi.parse(raw, now)
                 KnessetApi.save(this, raw, now)
                 main.post {
+                    ImageLoader.retryFailed()
                     data = snap; lastError = null; loading = false
                     render()
                     if (!silent) toast("הנתונים עודכנו")
@@ -443,11 +447,11 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(10), dp(14), dp(10))
         }
-        row.addView(View(this).apply { background = pill(if (m.present) GREEN else ABSENT, dp(5)) }, LinearLayout.LayoutParams(dp(10), dp(10)))
+        row.addView(avatar(m, factionColor), LinearLayout.LayoutParams(dp(46), dp(46)))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(m.fullName, 15f, if (m.present) INK else 0xFF6B7880.toInt(), if (m.present) medium else regular))
         if (showFaction) {
-            col.addView(text(KnessetApi.shortName(m.factionName), 12f, factionColor, regular).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+            col.addView(text(KnessetApi.shortName(m.factionName), 12f, darken(factionColor), regular).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         }
         row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
         val tag = text(if (m.present) "נוכח/ת" else "לא נוכח/ת", 12f, if (m.present) GREEN else ABSENT_TEXT, medium).apply {
@@ -457,6 +461,36 @@ class MainActivity : Activity() {
         }
         row.addView(tag)
         return row
+    }
+
+    /** Round portrait with the MK's initials underneath until it loads, and a presence dot. */
+    private fun avatar(m: Mk, factionColor: Int): View {
+        val box = FrameLayout(this)
+        val initials = (m.first.take(1) + m.last.take(1)).ifBlank { "?" }
+        box.addView(text(initials, 15f, Color.WHITE, medium).apply {
+            gravity = Gravity.CENTER
+            background = pill(factionColor, dp(21))
+        }, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
+        val img = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = pill(LINE, dp(21))
+            clipToOutline = true
+            visibility = View.INVISIBLE
+            if (!m.present) {
+                colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                imageAlpha = 150
+            }
+        }
+        box.addView(img, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
+        ImageLoader.load(this, m.imageUrl, img) { img.visibility = View.VISIBLE }
+        box.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (m.present) GREEN else ABSENT)
+                setStroke(dp(2), Color.WHITE)
+            }
+        }, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.BOTTOM or Gravity.START))
+        return box
     }
 
     private fun renderSegments() {
@@ -602,6 +636,14 @@ class MainActivity : Activity() {
                 t.background = null; t.setTextColor(INK)
             }
         }
+    }
+
+    /** A darker shade of a faction colour, readable as text on white. */
+    private fun darken(c: Int): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(c, hsv)
+        hsv[2] = hsv[2] * 0.72f
+        return Color.HSVToColor(hsv)
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
