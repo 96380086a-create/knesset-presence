@@ -25,7 +25,7 @@ PY
 }
 adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity
-sleep 20
+sleep 30
 adb exec-out screencap -p > shots/1_home.png
 adb shell input swipe 240 1800 240 600 400; sleep 2
 adb exec-out screencap -p > shots/2_scroll.png
