@@ -27,6 +27,11 @@ adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity
 sleep 30
 adb exec-out screencap -p > shots/1_home.png
+adb shell input tap 240 330; sleep 1
+adb exec-out screencap -p > shots/1b_seat_tap.png
+tap_text "עוגה"; sleep 1
+adb exec-out screencap -p > shots/1c_pie.png
+tap_text "מפת מושבים"; sleep 1
 adb shell input swipe 240 1800 240 600 400; sleep 2
 adb exec-out screencap -p > shots/2_scroll.png
 adb shell input swipe 240 1800 240 600 400; sleep 2
