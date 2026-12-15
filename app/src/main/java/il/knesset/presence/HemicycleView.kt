@@ -114,7 +114,7 @@ class HemicycleView(ctx: Context, private val bold: Typeface, private val regula
         cx = width / 2f
         outerR = min(width / 2f - 6 * d, (height - 34 * d) - 6 * d)
         baseY = 6 * d + outerR
-        val innerR = outerR * 0.42f
+        val innerR = outerR * 0.5f
         val radii = (0 until rows).map { innerR + (outerR - innerR) * it / (rows - 1f) }
         val sum = radii.sum()
         val counts = radii.map { (n * it / sum).roundToInt() }.toMutableList()
@@ -175,9 +175,9 @@ class HemicycleView(ctx: Context, private val bold: Typeface, private val regula
             fit(small, line, outerR * 0.8f)
             c.drawText(line, cx, baseY - outerR * 0.02f, small)
         } else {
-            big.typeface = bold; big.textSize = outerR * 0.24f
+            big.typeface = bold; big.textSize = outerR * 0.2f
             small.typeface = regular; small.textSize = outerR * 0.085f
-            c.drawText("$present", cx, baseY - outerR * 0.1f, big)
+            c.drawText("$present", cx, baseY - outerR * 0.12f, big)
             c.drawText("נוכחים מתוך $total", cx, baseY + small.textSize * 0.4f, small)
         }
         // coalition / opposition under each wing

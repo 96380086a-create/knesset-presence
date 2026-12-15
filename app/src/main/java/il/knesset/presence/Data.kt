@@ -58,9 +58,9 @@ object KnessetApi {
     // Distinct colours for the factions, assigned by size (largest first).
     private val PALETTE = intArrayOf(
         0xFF1F4E79.toInt(), 0xFFC8963E.toInt(), 0xFF2E8B57.toInt(), 0xFFB5473A.toInt(),
-        0xFF6A4C93.toInt(), 0xFF2A9D8F.toInt(), 0xFFE76F51.toInt(), 0xFF457B9D.toInt(),
-        0xFF8D6E63.toInt(), 0xFF9C6644.toInt(), 0xFF3D5A80.toInt(), 0xFFD4A373.toInt(),
-        0xFF5E7D3A.toInt(), 0xFF7E6B71.toInt(), 0xFF264653.toInt(), 0xFFA8577E.toInt(),
+        0xFF6A4C93.toInt(), 0xFF2A9D8F.toInt(), 0xFFE76F51.toInt(), 0xFF4FA3D9.toInt(),
+        0xFF8D6E63.toInt(), 0xFFD16BA5.toInt(), 0xFF7A8B2E.toInt(), 0xFF5C5C5C.toInt(),
+        0xFFE9B949.toInt(), 0xFF3D5A80.toInt(), 0xFF9C6644.toInt(), 0xFFA8577E.toInt(),
     )
 
     fun fetchRaw(): String {
