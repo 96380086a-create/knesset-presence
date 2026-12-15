@@ -4,6 +4,9 @@ set -x
 PKG=il.knesset.presence
 APK=app/build/outputs/apk/release/app-release.apk
 mkdir -p shots
+for u in https://www.knesset.gov.il/WebSiteApi/knessetapi/MkLobby/GetMkLobbyData120?lang=he https://knesset.gov.il/WebSiteApi/knessetapi/MkLobby/GetMkLobbyData120?lang=he; do
+  echo "HOST CHECK $u -> $(curl -s -m 20 -o /tmp/k.json -w '%{http_code}' -A 'Mozilla/5.0' -e https://main.knesset.gov.il/ "$u") size $(stat -c%s /tmp/k.json 2>/dev/null)" | tee -a shots/host.txt
+done
 adb install -r -g "$APK"
 adb shell wm density 213
 adb shell settings put system font_scale 1.15
@@ -44,5 +47,5 @@ tap_text "לפי סיעות"; tap_text "הכל"; sleep 1
 adb shell input swipe 240 600 240 2200 300; adb shell input swipe 240 600 240 2200 300; sleep 1
 # tap the first pie slice area (top of the donut)
 adb exec-out screencap -p > shots/6_top.png
-adb logcat -d | grep -iE "Updater|AndroidRuntime|knesset|presence" | tail -60 > shots/log.txt
+adb logcat -d | grep -iE "Updater|AndroidRuntime|KnessetPresence|Exception" | tail -60 > shots/log.txt
 ls -la shots
