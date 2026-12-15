@@ -140,6 +140,7 @@ class MainActivity : Activity() {
                 main.post {
                     loading = false
                     lastError = e.message ?: e.toString()
+                    android.util.Log.w("KnessetPresence", "refresh failed", e)
                     render()
                     if (!silent) toast("לא ניתן להתחבר לאתר הכנסת")
                 }
