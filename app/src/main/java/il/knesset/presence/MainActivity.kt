@@ -66,6 +66,11 @@ class MainActivity : Activity() {
     private lateinit var refreshBtn: TextView
     private lateinit var spinner: ProgressBar
     private lateinit var pie: PieView
+    private lateinit var seatsView: HemicycleView
+    private lateinit var viewSeg: LinearLayout
+    private lateinit var hint: TextView
+    private lateinit var coalRow: LinearLayout
+    private var showSeats = true
     private lateinit var legend: LinearLayout
     private lateinit var statsRow: LinearLayout
     private lateinit var tabSeg: LinearLayout
@@ -81,7 +86,7 @@ class MainActivity : Activity() {
     private val autoRefresh = object : Runnable {
         override fun run() {
             refresh(silent = true)
-            main.postDelayed(this, 60_000)
+            main.postDelayed(this, 30_000)
         }
     }
 
@@ -119,7 +124,11 @@ class MainActivity : Activity() {
             try {
                 val raw = KnessetApi.fetchRaw()
                 val now = System.currentTimeMillis()
-                val snap = KnessetApi.parse(raw, now)
+                var coal = KnessetApi.loadCoalition(this)
+                if (coal == null || KnessetApi.coalitionStale(this)) {
+                    try { val c = KnessetApi.fetchCoalition(); KnessetApi.saveCoalition(this, c); coal = c } catch (_: Exception) {}
+                }
+                val snap = KnessetApi.parse(raw, now).withCoalition(coal)
                 KnessetApi.save(this, raw, now)
                 main.post {
                     ImageLoader.retryFailed()
@@ -189,8 +198,20 @@ class MainActivity : Activity() {
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // summary card: pie + stats + legend
+        // summary card: seat map / pie + stats + legend
         val summary = card()
+        viewSeg = segmented(listOf("מפת מושבים", "עוגה")) { i ->
+            showSeats = i == 0
+            getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("seats", showSeats).apply()
+            applyView()
+        }
+        summary.addView(viewSeg, lp(top = 0))
+        seatsView = HemicycleView(this, bold, regular)
+        seatsView.onSeat = { mk ->
+            if (mk != null) { pieFaction = mk.factionId; byFaction = true; expanded.add(mk.factionId) } else pieFaction = null
+            renderList(); renderSegments()
+        }
+        summary.addView(seatsView, lp(top = 12))
         pie = PieView(this, bold, regular)
         pie.onSelect = { i ->
             val d = data
@@ -198,15 +219,18 @@ class MainActivity : Activity() {
             if (pieFaction != null) { byFaction = true; expanded.add(pieFaction!!) }
             renderList(); renderSegments()
         }
-        summary.addView(pie)
-        summary.addView(text("לחיצה על פרוסה מציגה את הסיעה", 12f, SUB, regular).apply {
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        summary.addView(pie, lp(top = 12))
+        hint = text("", 12f, SUB, regular).apply { gravity = Gravity.CENTER }
+        summary.addView(hint, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
         statsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         summary.addView(statsRow, lp(top = 12))
+        coalRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        summary.addView(coalRow, lp(top = 8))
         legend = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         summary.addView(legend, lp(top = 10))
         body.addView(summary)
+        showSeats = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("seats", true)
+        applyView()
 
         // tabs: by faction / by name
         tabSeg = segmented(listOf("לפי סיעות", "רשימה שמית")) { i ->
@@ -268,7 +292,7 @@ class MainActivity : Activity() {
         upd.addView(updateBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(10) })
         body.addView(upd, lp(top = 18))
 
-        body.addView(text("הנתונים נמשכים מאתר הכנסת ומתעדכנים אוטומטית כל דקה.", 12f, ABSENT_TEXT, regular).apply {
+        body.addView(text("הנתונים נמשכים מאתר הכנסת ומתעדכנים אוטומטית כל חצי דקה. הקואליציה מזוהה לפי הסיעות שיש להן חברים בממשלה.", 12f, ABSENT_TEXT, regular).apply {
             gravity = Gravity.CENTER
         }, lp(top = 14))
 
@@ -287,13 +311,13 @@ class MainActivity : Activity() {
             d == null && lastError != null -> "אין חיבור לאתר הכנסת"
             d == null -> "טוען נתונים…"
             lastError != null -> "עודכן ב-$time · החיבור האחרון נכשל"
-            else -> "עודכן ב-$time · מתעדכן כל דקה"
+            else -> "עודכן ב-$time · מתעדכן כל חצי דקה"
         }
         if (!loading) { spinner.visibility = View.GONE; refreshBtn.visibility = View.VISIBLE }
 
         if (d == null) {
             pie.set(emptyList(), "—", "אין נתונים")
-            statsRow.removeAllViews(); legend.removeAllViews()
+            statsRow.removeAllViews(); legend.removeAllViews(); coalRow.removeAllViews()
             renderSegments(); renderList()
             return
         }
@@ -302,6 +326,17 @@ class MainActivity : Activity() {
             PieView.Slice(it.present, it.color, it.shortName, "${it.present}/${it.total}")
         } + PieView.Slice(d.total - d.present, ABSENT, "לא נוכחים", "${d.total - d.present}")
         pie.set(slices, "${d.present}", "נוכחים מתוך ${d.total}")
+        seatsView.set(d)
+
+        coalRow.removeAllViews()
+        if (d.coalitionKnown) {
+            val coal = d.factions.filter { it.coalition }
+            val opp = d.factions.filter { !it.coalition }
+            coalRow.addView(blocTile("קואליציה", coal.sumOf { it.present }, coal.sumOf { it.total }),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            coalRow.addView(blocTile("אופוזיציה", opp.sumOf { it.present }, opp.sumOf { it.total }),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
+        }
 
         statsRow.removeAllViews()
         val pct = if (d.total > 0) Math.round(d.present * 100f / d.total) else 0
@@ -365,12 +400,20 @@ class MainActivity : Activity() {
             var factions = d.factions
             pieFaction?.let { id -> factions = factions.filter { it.id == id } }
             var shownMembers = 0
+            var lastBloc: Boolean? = null
             factions.forEach { f ->
                 val members = f.members.filter { matchesQuery(it) && matchesFilter(it) }
                 val factionHit = query.isNotEmpty() && norm(f.name).contains(norm(query))
                 if (query.isNotEmpty() && members.isEmpty() && !factionHit) return@forEach
                 if (filter != 0 && members.isEmpty()) return@forEach
                 shownMembers += members.size
+                if (d.coalitionKnown && pieFaction == null && lastBloc != f.coalition) {
+                    lastBloc = f.coalition
+                    val bloc = d.factions.filter { it.coalition == f.coalition }
+                    listBox.addView(text((if (f.coalition) "קואליציה" else "אופוזיציה") +
+                        " · ${bloc.sumOf { it.present }} מתוך ${bloc.sumOf { it.total }} במשכן", 15f, NAVY, bold),
+                        lp(top = if (listBox.childCount == 0) 6 else 18).apply { marginStart = dp(4) })
+                }
                 listBox.addView(factionCard(f, members, forceOpen = query.isNotEmpty() || pieFaction != null))
             }
             countLabel.text = buildString {
@@ -379,7 +422,7 @@ class MainActivity : Activity() {
             }
             if (pieFaction != null) {
                 listBox.addView(button("הצג את כל הסיעות", outline = true) {
-                    pieFaction = null; pie.clearSelection(); renderList()
+                    pieFaction = null; pie.clearSelection(); seatsView.clearSelection(); renderList()
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(10) })
             }
             if (listBox.childCount == 0) listBox.addView(emptyCard("לא נמצאו תוצאות"))
@@ -491,6 +534,29 @@ class MainActivity : Activity() {
             }
         }, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.BOTTOM or Gravity.START))
         return box
+    }
+
+    private fun applyView() {
+        seatsView.visibility = if (showSeats) View.VISIBLE else View.GONE
+        pie.visibility = if (showSeats) View.GONE else View.VISIBLE
+        hint.text = if (showSeats) "כל עיגול הוא חבר כנסת: מלא – במשכן, ריק – לא. לחיצה על עיגול מציגה את השם"
+                    else "לחיצה על פרוסה מציגה את הסיעה"
+        paintSegments(viewSeg, if (showSeats) 0 else 1)
+    }
+
+    private fun blocTile(label: String, present: Int, total: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(0xFFF5F7F9.toInt(), dp(14))
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        val top = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(text(label, 13f, SUB, medium), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(text("$present/$total", 17f, NAVY, bold))
+        addView(top)
+        addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = total.coerceAtLeast(1); progress = present
+            progressTintList = ColorStateList.valueOf(NAVY)
+            progressBackgroundTintList = ColorStateList.valueOf(LINE)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply { topMargin = dp(6) })
     }
 
     private fun renderSegments() {

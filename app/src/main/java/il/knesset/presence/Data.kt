@@ -24,12 +24,25 @@ data class Faction(
     val shortName: String,
     val color: Int,
     val members: List<Mk>,
+    val coalition: Boolean = false,
 ) {
     val total get() = members.size
     val present get() = members.count { it.present }
 }
 
-data class Snapshot(val mks: List<Mk>, val factions: List<Faction>, val fetchedAt: Long) {
+data class Snapshot(
+    val mks: List<Mk>,
+    val factions: List<Faction>,
+    val fetchedAt: Long,
+    val coalitionKnown: Boolean = false,
+) {
+    /** Marks the coalition factions; the coalition goes first, the rest keep their order. */
+    fun withCoalition(ids: Set<Int>?): Snapshot {
+        if (ids.isNullOrEmpty()) return this
+        val marked = factions.map { it.copy(coalition = it.id in ids) }
+        return copy(factions = marked.filter { it.coalition } + marked.filter { !it.coalition }, coalitionKnown = true)
+    }
+
     val present get() = mks.count { it.present }
     val total get() = mks.size
 }
@@ -122,6 +135,43 @@ object KnessetApi {
         }
     }
 
+    /**
+     * Factions in the coalition. The site's IsCoalition flag is used when it is set; besides it,
+     * any faction holding a government post (minister / deputy minister) counts as coalition.
+     */
+    fun fetchCoalition(): Set<Int> {
+        val c = URL("https://www.knesset.gov.il/WebSiteApi/knessetapi/MkLobby/GetMkLobbyData?lang=he").openConnection() as HttpURLConnection
+        c.connectTimeout = 15000
+        c.readTimeout = 60000
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) KnessetPresenceApp")
+        c.setRequestProperty("Referer", "https://main.knesset.gov.il/")
+        if (c.responseCode !in 200..299) { c.disconnect(); throw Exception("HTTP ${c.responseCode}") }
+        val o = JSONObject(c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+        c.disconnect()
+        val ids = HashSet<Int>()
+        o.optJSONArray("mks")?.let { a ->
+            for (i in 0 until a.length()) a.getJSONObject(i).let { if (it.optBoolean("IsCoalition")) ids += it.optInt("FactionId") }
+        }
+        o.optJSONArray("governmentPositions")?.let { a ->
+            for (i in 0 until a.length()) a.getJSONObject(i).optInt("FactionId", 0).let { if (it > 0) ids += it }
+        }
+        return ids
+    }
+
+    fun saveCoalition(ctx: Context, ids: Set<Int>) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("coal", ids.joinToString(",")).putLong("coal_at", System.currentTimeMillis()).apply()
+    }
+
+    fun loadCoalition(ctx: Context): Set<Int>? {
+        val s = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("coal", null) ?: return null
+        return s.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet().ifEmpty { null }
+    }
+
+    /** The coalition changes rarely; the large feed is read again only every 6 hours. */
+    fun coalitionStale(ctx: Context): Boolean =
+        System.currentTimeMillis() - ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("coal_at", 0) > 6 * 3600_000L
+
     // ---- offline cache: the last good answer is shown immediately on start ----
     private const val PREFS = "cache"
 
@@ -133,6 +183,6 @@ object KnessetApi {
     fun load(ctx: Context): Snapshot? {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = p.getString("raw", null) ?: return null
-        return try { parse(raw, p.getLong("at", 0)) } catch (e: Exception) { null }
+        return try { parse(raw, p.getLong("at", 0)).withCoalition(loadCoalition(ctx)) } catch (e: Exception) { null }
     }
 }
